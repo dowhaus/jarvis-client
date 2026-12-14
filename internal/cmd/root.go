@@ -8,6 +8,7 @@ import (
 	"github.com/dowhaus/jarvis-client/internal/chat"
 	"github.com/dowhaus/jarvis-client/internal/client"
 	"github.com/dowhaus/jarvis-client/internal/config"
+	"github.com/dowhaus/jarvis-client/internal/ha"
 )
 
 // RootCmd registers CLI flags and returns the root command runner.
@@ -19,6 +20,7 @@ func RootCmd(c *apprun.Cmd) func() error {
 	c.RegisterString("system", "s", "", "system prompt")
 	c.RegisterString("prompt", "p", "", "one-shot prompt (reads stdin if piped; otherwise starts REPL)")
 	c.RegisterBool("show-thinking", "", false, "print reasoning_content before the reply")
+	c.RegisterBool("no-tools", "", false, "disable simulated Home Assistant tools")
 
 	return func() error {
 		cfg, err := config.Load(
@@ -40,19 +42,24 @@ func RootCmd(c *apprun.Cmd) func() error {
 			return err
 		}
 
+		var tools []client.ToolDefinition
+		if !c.GetBool("no-tools") {
+			tools = ha.Tools()
+		}
+
 		showThinking := c.GetBool("show-thinking")
 		ctx := c.Context()
 
 		if prompt := strings.TrimSpace(c.GetString("prompt")); prompt != "" {
-			return chat.RunOneShot(ctx, apiClient, cfg.SystemPrompt, prompt, c.Stdout(), showThinking)
+			return chat.RunOneShot(ctx, apiClient, cfg.SystemPrompt, prompt, tools, c.Stdout(), showThinking)
 		}
 		if c.HasPipedStdin() {
 			data, err := c.ReadStdinBytes()
 			if err != nil {
 				return err
 			}
-			return chat.RunOneShot(ctx, apiClient, cfg.SystemPrompt, strings.TrimSpace(string(data)), c.Stdout(), showThinking)
+			return chat.RunOneShot(ctx, apiClient, cfg.SystemPrompt, strings.TrimSpace(string(data)), tools, c.Stdout(), showThinking)
 		}
-		return chat.RunREPL(ctx, apiClient, cfg.SystemPrompt, c.Stdin(), c.Stdout(), showThinking)
+		return chat.RunREPL(ctx, apiClient, cfg.SystemPrompt, tools, c.Stdin(), c.Stdout(), showThinking)
 	}
 }

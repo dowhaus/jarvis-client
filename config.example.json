@@ -1,6 +1,0 @@
-{
-  "base_url": "https://llm.dowhaus.com/v1",
-  "api_key": "sk-replace-with-your-litellm-key",
-  "model": "jarvis",
-  "system_prompt": "You are Jarvis, a concise voice assistant. Reply in 1-2 short sentences."
-}

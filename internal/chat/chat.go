@@ -4,28 +4,29 @@ package chat
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
 
 	"github.com/dowhaus/jarvis-client/internal/client"
+	"github.com/dowhaus/jarvis-client/internal/ha"
 )
 
-// RunOneShot sends a single prompt and writes the assistant reply to out.
-func RunOneShot(ctx context.Context, c client.Client, systemPrompt, prompt string, out io.Writer, showThinking bool) error {
+const maxToolRounds = 5
+
+// RunOneShot sends a single prompt and writes simulated actions and the reply to out.
+func RunOneShot(ctx context.Context, c client.Client, systemPrompt, prompt string, tools []client.ToolDefinition, out io.Writer, showThinking bool) error {
 	messages := initialMessages(systemPrompt)
 	messages = append(messages, client.Message{Role: "user", Content: prompt})
 
-	reply, err := c.Chat(ctx, messages)
-	if err != nil {
-		return err
-	}
-	return writeReply(out, "", reply, showThinking)
+	_, err := completeTurn(ctx, c, messages, tools, "", out, showThinking)
+	return err
 }
 
 // RunREPL runs an interactive multi-turn chat loop reading lines from in and
-// writing responses to out. Commands /clear, /exit, and /quit are built in.
-func RunREPL(ctx context.Context, c client.Client, systemPrompt string, in io.Reader, out io.Writer, showThinking bool) error {
+// writing simulated actions and responses to out. Commands /clear, /exit, and /quit are built in.
+func RunREPL(ctx context.Context, c client.Client, systemPrompt string, tools []client.ToolDefinition, in io.Reader, out io.Writer, showThinking bool) error {
 	messages := initialMessages(systemPrompt)
 	scanner := bufio.NewScanner(in)
 
@@ -55,19 +56,17 @@ func RunREPL(ctx context.Context, c client.Client, systemPrompt string, in io.Re
 			continue
 		}
 
-		next := append(messages, client.Message{Role: "user", Content: line})
-		reply, err := c.Chat(ctx, next)
+		next := make([]client.Message, len(messages)+1)
+		copy(next, messages)
+		next[len(messages)] = client.Message{Role: "user", Content: line}
+		updated, err := completeTurn(ctx, c, next, tools, "jarvis> ", out, showThinking)
 		if err != nil {
 			if _, writeErr := fmt.Fprintf(out, "error: %v\n", err); writeErr != nil {
 				return writeErr
 			}
 			continue
 		}
-
-		messages = append(next, client.Message{Role: "assistant", Content: reply.Content})
-		if err := writeReply(out, "jarvis> ", reply, showThinking); err != nil {
-			return err
-		}
+		messages = updated
 	}
 
 	if err := scanner.Err(); err != nil {
@@ -75,6 +74,39 @@ func RunREPL(ctx context.Context, c client.Client, systemPrompt string, in io.Re
 	}
 	_, err := fmt.Fprintln(out)
 	return err
+}
+
+func completeTurn(ctx context.Context, c client.Client, messages []client.Message, tools []client.ToolDefinition, prefix string, out io.Writer, showThinking bool) ([]client.Message, error) {
+	for range maxToolRounds {
+		reply, err := c.Chat(ctx, messages, tools...)
+		if err != nil {
+			return nil, err
+		}
+		if len(reply.ToolCalls) == 0 {
+			if err := writeReply(out, prefix, reply, showThinking); err != nil {
+				return nil, err
+			}
+			return append(messages, client.Message{Role: "assistant", Content: reply.Content}), nil
+		}
+
+		messages = append(messages, client.Message{
+			Role:      "assistant",
+			Content:   reply.Content,
+			ToolCalls: reply.ToolCalls,
+		})
+		for _, tc := range reply.ToolCalls {
+			action, result := ha.Simulate(tc)
+			if _, err := fmt.Fprintln(out, action); err != nil {
+				return nil, err
+			}
+			messages = append(messages, client.Message{
+				Role:       "tool",
+				ToolCallID: tc.ID,
+				Content:    result,
+			})
+		}
+	}
+	return nil, errors.New("exceeded maximum tool call rounds")
 }
 
 func initialMessages(systemPrompt string) []client.Message {

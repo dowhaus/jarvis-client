@@ -16,7 +16,7 @@ const (
 	// DefaultModel is the default model route name in LiteLLM.
 	DefaultModel = "jarvis"
 	// DefaultSystemPrompt is the default system prompt for Jarvis.
-	DefaultSystemPrompt = "You are Jarvis, a concise voice assistant. Reply in 1-2 short sentences."
+	DefaultSystemPrompt = "You are Jarvis, a concise Home Assistant voice assistant. Reply in 1-2 short spoken sentences. Use Home Assistant tools for smart-home requests."
 )
 
 // Config holds runtime settings for jarvis-client.
@@ -124,7 +124,8 @@ func resolvePath(explicitPath string, searchDirs []string) (string, error) {
 }
 
 func readFile(path string) (Config, error) {
-	data, err := os.ReadFile(path)
+	// #nosec G304 -- path is resolved from explicit --config flag or standard config locations
+	data, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return Config{}, fmt.Errorf("read config %q: %w", path, err)
 	}

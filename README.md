@@ -4,9 +4,10 @@ Minimal Go CLI client for testing Jarvis (or any LiteLLM model route) from the t
 
 ## Setup
 
-Copy `config.example.json` to `config.json` (gitignored) or `~/.config/jarvis-client/config.json` and fill in your LiteLLM API key:
+Copy `cmd/jarvis-client/config.example.json` to `config.json` (gitignored) in the same directory or `~/.config/jarvis-client/config.json` and fill in your LiteLLM API key:
 
 ```sh
+cd cmd/jarvis-client
 cp config.example.json config.json
 ```
 
@@ -17,14 +18,14 @@ Alternatively, export `JARVIS_API_KEY` or `LITELLM_API_KEY`.
 Interactive chat:
 
 ```sh
-go run ./cmd/jarvis-client
+go run .
 ```
 
 One-shot prompt:
 
 ```sh
-go run ./cmd/jarvis-client -p "what is the capital of Oregon?"
-echo "say ok" | go run ./cmd/jarvis-client
+go run . -p "what is the capital of Oregon?"
+echo "say ok" | go run .
 ```
 
 Flags:
@@ -36,6 +37,7 @@ Flags:
 - `--system`, `-s`: override `system_prompt`
 - `--prompt`, `-p`: one-shot prompt (also reads piped stdin; omits both for REPL)
 - `--show-thinking`: print `reasoning_content` when returned by the model
+- `--no-tools`: disable simulated Home Assistant dry-run tools (enabled by default, printing `would ...` for any tool call)
 
 ## License
 
