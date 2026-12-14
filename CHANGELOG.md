@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/dowhaus/jarvis-client/compare/v0.1.0...v0.2.0) (2026-12-14)
+
+
+### Features
+
+* add dry-run Home Assistant tool simulation ([#3](https://github.com/dowhaus/jarvis-client/issues/3)) ([117c3a7](https://github.com/dowhaus/jarvis-client/commit/117c3a72f84a8a2bb8742d4553d059cf6619e4f5))
+
 ## 0.1.0 (2026-12-14)
 
 
