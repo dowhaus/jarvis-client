@@ -56,7 +56,9 @@ func RunREPL(ctx context.Context, c client.Client, systemPrompt string, tools []
 			continue
 		}
 
-		next := append(messages, client.Message{Role: "user", Content: line})
+		next := make([]client.Message, len(messages)+1)
+		copy(next, messages)
+		next[len(messages)] = client.Message{Role: "user", Content: line}
 		updated, err := completeTurn(ctx, c, next, tools, "jarvis> ", out, showThinking)
 		if err != nil {
 			if _, writeErr := fmt.Fprintf(out, "error: %v\n", err); writeErr != nil {

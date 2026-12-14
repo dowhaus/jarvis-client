@@ -124,7 +124,8 @@ func resolvePath(explicitPath string, searchDirs []string) (string, error) {
 }
 
 func readFile(path string) (Config, error) {
-	data, err := os.ReadFile(path)
+	// #nosec G304 -- path is resolved from explicit --config flag or standard config locations
+	data, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return Config{}, fmt.Errorf("read config %q: %w", path, err)
 	}
