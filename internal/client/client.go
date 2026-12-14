@@ -19,21 +19,50 @@ type HTTPDoer interface {
 	Do(req *http.Request) (*http.Response, error)
 }
 
-// Message represents a single chat turn.
-type Message struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+// ToolDefinition describes an OpenAI-compatible function tool.
+type ToolDefinition struct {
+	Type     string       `json:"type"`
+	Function ToolFunction `json:"function"`
 }
 
-// Reply holds the assistant's response and optional reasoning content.
+// ToolFunction describes a callable tool's name, purpose, and JSON schema.
+type ToolFunction struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	Parameters  map[string]any `json:"parameters"`
+}
+
+// ToolCall represents a tool invocation requested by the model.
+type ToolCall struct {
+	ID       string           `json:"id"`
+	Type     string           `json:"type"`
+	Function ToolCallFunction `json:"function"`
+}
+
+// ToolCallFunction holds the invoked function name and JSON-encoded arguments.
+type ToolCallFunction struct {
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"`
+}
+
+// Message represents a single chat turn or tool result.
+type Message struct {
+	Role       string     `json:"role"`
+	Content    string     `json:"content,omitempty"`
+	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string     `json:"tool_call_id,omitempty"`
+}
+
+// Reply holds the assistant's response, optional reasoning, and tool calls.
 type Reply struct {
 	Content          string
 	ReasoningContent string
+	ToolCalls        []ToolCall
 }
 
 // Client sends chat completion requests.
 type Client interface {
-	Chat(ctx context.Context, messages []Message) (Reply, error)
+	Chat(ctx context.Context, messages []Message, tools ...ToolDefinition) (Reply, error)
 }
 
 // Option configures a Client.
@@ -66,15 +95,17 @@ type chatClient struct {
 }
 
 type chatRequest struct {
-	Model    string    `json:"model"`
-	Messages []Message `json:"messages"`
+	Model    string           `json:"model"`
+	Messages []Message        `json:"messages"`
+	Tools    []ToolDefinition `json:"tools,omitempty"`
 }
 
 type chatResponse struct {
 	Choices []struct {
 		Message struct {
-			Content          string `json:"content"`
-			ReasoningContent string `json:"reasoning_content"`
+			Content          string     `json:"content"`
+			ReasoningContent string     `json:"reasoning_content"`
+			ToolCalls        []ToolCall `json:"tool_calls"`
 		} `json:"message"`
 	} `json:"choices"`
 	Error *struct {
@@ -110,7 +141,7 @@ func New(baseURL, apiKey, model string, opts ...Option) (Client, error) {
 	return c, nil
 }
 
-func (c *chatClient) Chat(ctx context.Context, messages []Message) (Reply, error) {
+func (c *chatClient) Chat(ctx context.Context, messages []Message, tools ...ToolDefinition) (Reply, error) {
 	if len(messages) == 0 {
 		return Reply{}, errors.New("client: messages must not be empty")
 	}
@@ -118,6 +149,7 @@ func (c *chatClient) Chat(ctx context.Context, messages []Message) (Reply, error
 	body, err := c.marshal(chatRequest{
 		Model:    c.model,
 		Messages: messages,
+		Tools:    tools,
 	})
 	if err != nil {
 		return Reply{}, fmt.Errorf("marshal chat request: %w", err)
@@ -160,8 +192,10 @@ func (c *chatClient) Chat(ctx context.Context, messages []Message) (Reply, error
 		return Reply{}, errors.New("chat response contained no choices")
 	}
 
+	msg := parsed.Choices[0].Message
 	return Reply{
-		Content:          parsed.Choices[0].Message.Content,
-		ReasoningContent: parsed.Choices[0].Message.ReasoningContent,
+		Content:          msg.Content,
+		ReasoningContent: msg.ReasoningContent,
+		ToolCalls:        msg.ToolCalls,
 	}, nil
 }

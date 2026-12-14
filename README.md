@@ -36,6 +36,7 @@ Flags:
 - `--system`, `-s`: override `system_prompt`
 - `--prompt`, `-p`: one-shot prompt (also reads piped stdin; omits both for REPL)
 - `--show-thinking`: print `reasoning_content` when returned by the model
+- `--no-tools`: disable simulated Home Assistant dry-run tools (enabled by default, printing `would ...` for any tool call)
 
 ## License
 

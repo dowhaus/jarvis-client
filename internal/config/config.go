@@ -16,7 +16,7 @@ const (
 	// DefaultModel is the default model route name in LiteLLM.
 	DefaultModel = "jarvis"
 	// DefaultSystemPrompt is the default system prompt for Jarvis.
-	DefaultSystemPrompt = "You are Jarvis, a concise voice assistant. Reply in 1-2 short sentences."
+	DefaultSystemPrompt = "You are Jarvis, a concise Home Assistant voice assistant. Reply in 1-2 short spoken sentences. Use Home Assistant tools for smart-home requests."
 )
 
 // Config holds runtime settings for jarvis-client.
