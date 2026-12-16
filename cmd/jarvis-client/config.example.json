@@ -2,5 +2,8 @@
   "base_url": "https://llm.dowhaus.com/v1",
   "api_key": "sk-replace-with-your-litellm-key",
   "model": "jarvis",
-  "system_prompt": "You are Jarvis, a concise Home Assistant voice assistant. Reply in 1-2 short spoken sentences. Use Home Assistant tools for smart-home requests."
+  "system_prompt": "You are Jarvis, a concise Home Assistant voice assistant. Reply in 1-2 short spoken sentences. Use Home Assistant tools for smart-home requests.",
+  "ha_url": "https://homeassistant.dowhaus.com",
+  "ha_token": "replace-with-ha-long-lived-token",
+  "ha_domains": ["light", "switch", "climate", "cover", "fan", "lock", "media_player", "scene", "script"]
 }

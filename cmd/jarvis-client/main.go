@@ -10,7 +10,6 @@ func main() {
 		cmd.RootCmd,
 		"jarvis-client",
 		"Interactive and one-shot CLI client for Jarvis via LiteLLM",
-		apprun.WithNoDefaultFlags(),
 	)
 	app.Run()
 }

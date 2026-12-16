@@ -13,6 +13,12 @@ cp config.example.json config.json
 
 Alternatively, export `JARVIS_API_KEY` or `LITELLM_API_KEY`.
 
+### Home Assistant Integration
+
+To give the model live Home Assistant entities, areas, and Assist-style tools (`HassTurnOn`, `HassTurnOff`, `HassLightSet`, `HassSetPosition`, `HassClimateSetTemperature`, `HassGetState`, `call_service`), set `ha_url` and `ha_token` in `config.json`, export `HASS_URL` and `HASS_TOKEN`, or let `jarvis-client` read `~/.config/homeassistant/env` automatically.
+
+By default, mutating Home Assistant tool calls run in **dry-run mode** and print `would call ...` without changing device state. Pass `--update` (`-u`) to execute real Home Assistant service calls.
+
 ## Usage
 
 Interactive chat:
@@ -35,6 +41,10 @@ Flags:
 - `--model`, `-m`: override `model` (default `jarvis`)
 - `--api-key`: override `api_key`
 - `--system`, `-s`: override `system_prompt`
+- `--ha-url`: override `ha_url`
+- `--ha-token`: override `ha_token`
+- `--ha-domains`: comma-separated Home Assistant domains to expose (defaults to controllable domains; `*` for all)
+- `--update`, `-u`: execute Home Assistant service calls instead of dry-run
 - `--prompt`, `-p`: one-shot prompt (also reads piped stdin; omits both for REPL)
 - `--show-thinking`: print `reasoning_content` when returned by the model
 - `--no-tools`: disable simulated Home Assistant dry-run tools (enabled by default, printing `would ...` for any tool call)

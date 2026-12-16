@@ -2,7 +2,10 @@
 package cmd
 
 import (
+	"context"
+	"fmt"
 	"strings"
+	"time"
 
 	"github.com/dowhaus/apprun"
 	"github.com/dowhaus/jarvis-client/internal/chat"
@@ -18,11 +21,23 @@ func RootCmd(c *apprun.Cmd) func() error {
 	c.RegisterString("model", "m", "", "model name")
 	c.RegisterString("api-key", "", "", "LiteLLM API key")
 	c.RegisterString("system", "s", "", "system prompt")
+	c.RegisterString("ha-url", "", "", "Home Assistant base URL (or set HASS_URL)")
+	c.RegisterString("ha-token", "", "", "Home Assistant long-lived access token (or set HASS_TOKEN)")
+	c.RegisterString("ha-domains", "", "", "comma-separated Home Assistant domains to expose (or * for all)")
 	c.RegisterString("prompt", "p", "", "one-shot prompt (reads stdin if piped; otherwise starts REPL)")
 	c.RegisterBool("show-thinking", "", false, "print reasoning_content before the reply")
-	c.RegisterBool("no-tools", "", false, "disable simulated Home Assistant tools")
+	c.RegisterBool("no-tools", "", false, "disable Home Assistant tools")
 
 	return func() error {
+		var haDomains []string
+		if rawDomains := strings.TrimSpace(c.GetString("ha-domains")); rawDomains != "" {
+			for d := range strings.SplitSeq(rawDomains, ",") {
+				if trimmed := strings.TrimSpace(d); trimmed != "" {
+					haDomains = append(haDomains, trimmed)
+				}
+			}
+		}
+
 		cfg, err := config.Load(
 			c.GetString("config"),
 			[]string{"."},
@@ -31,6 +46,9 @@ func RootCmd(c *apprun.Cmd) func() error {
 				APIKey:       c.GetString("api-key"),
 				Model:        c.GetString("model"),
 				SystemPrompt: c.GetString("system"),
+				HAURL:        c.GetString("ha-url"),
+				HAToken:      c.GetString("ha-token"),
+				HADomains:    haDomains,
 			},
 		)
 		if err != nil {
@@ -42,24 +60,49 @@ func RootCmd(c *apprun.Cmd) func() error {
 			return err
 		}
 
+		ctx := c.Context()
+		systemPrompt := cfg.SystemPrompt
 		var tools []client.ToolDefinition
+		var onTool chat.ToolHandler
+
 		if !c.GetBool("no-tools") {
-			tools = ha.Tools()
+			if cfg.HAURL != "" && cfg.HAToken != "" {
+				haClient, err := ha.New(cfg.HAURL, cfg.HAToken, cfg.HADomains)
+				if err != nil {
+					return err
+				}
+				entities, err := haClient.FetchEntities(ctx)
+				if err != nil {
+					return err
+				}
+				update := c.GetBool("update")
+				_, _ = fmt.Fprintf(c.Stderr(), "Home Assistant connected: %d entities loaded (dry-run=%v)\n", len(entities), !update)
+
+				if systemPrompt != "" {
+					systemPrompt += "\n\n"
+				}
+				systemPrompt += ha.FormatContext(entities, time.Now())
+				tools = haClient.Tools()
+				onTool = func(callCtx context.Context, call client.ToolCall) (string, string) {
+					return haClient.ExecuteTool(callCtx, entities, call, update)
+				}
+			} else {
+				tools = ha.Tools()
+			}
 		}
 
 		showThinking := c.GetBool("show-thinking")
-		ctx := c.Context()
 
 		if prompt := strings.TrimSpace(c.GetString("prompt")); prompt != "" {
-			return chat.RunOneShot(ctx, apiClient, cfg.SystemPrompt, prompt, tools, c.Stdout(), showThinking)
+			return chat.RunOneShot(ctx, apiClient, systemPrompt, prompt, tools, c.Stdout(), showThinking, onTool)
 		}
 		if c.HasPipedStdin() {
 			data, err := c.ReadStdinBytes()
 			if err != nil {
 				return err
 			}
-			return chat.RunOneShot(ctx, apiClient, cfg.SystemPrompt, strings.TrimSpace(string(data)), tools, c.Stdout(), showThinking)
+			return chat.RunOneShot(ctx, apiClient, systemPrompt, strings.TrimSpace(string(data)), tools, c.Stdout(), showThinking, onTool)
 		}
-		return chat.RunREPL(ctx, apiClient, cfg.SystemPrompt, tools, c.Stdin(), c.Stdout(), showThinking)
+		return chat.RunREPL(ctx, apiClient, systemPrompt, tools, c.Stdin(), c.Stdout(), showThinking, onTool)
 	}
 }

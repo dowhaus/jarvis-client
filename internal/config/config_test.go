@@ -26,25 +26,34 @@ func TestDefaultsAndValidate(t *testing.T) {
 	if err := (config.Config{BaseURL: "http://x", APIKey: "k"}).Validate(); err == nil {
 		t.Fatal("expected error for missing model")
 	}
+	if err := (config.Config{BaseURL: "http://x", APIKey: "k", Model: "m", HAURL: "https://ha.test"}).Validate(); err == nil {
+		t.Fatal("expected error when ha_url is set without ha_token")
+	}
 }
 
 func TestLoadFromExplicitPathAndOverrides(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
 	t.Setenv("JARVIS_API_KEY", "")
 	t.Setenv("LITELLM_API_KEY", "")
+	t.Setenv("HASS_URL", "")
+	t.Setenv("HASS_TOKEN", "")
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.json")
-	content := `{"base_url":"https://example.com/v1","api_key":"file-key","model":"m1","system_prompt":"sys"}`
+	content := `{"base_url":"https://example.com/v1","api_key":"file-key","model":"m1","system_prompt":"sys","ha_url":"https://ha.file","ha_token":"tok-file","ha_domains":["light"]}`
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	cfg, err := config.Load(path, nil, config.Config{Model: "override-model"})
+	cfg, err := config.Load(path, nil, config.Config{Model: "override-model", HADomains: []string{"light", "switch"}})
 	if err != nil {
 		t.Fatalf("Load failed: %v", err)
 	}
 	if cfg.BaseURL != "https://example.com/v1" || cfg.APIKey != "file-key" || cfg.Model != "override-model" || cfg.SystemPrompt != "sys" {
 		t.Fatalf("unexpected config: %+v", cfg)
+	}
+	if cfg.HAURL != "https://ha.file" || cfg.HAToken != "tok-file" || len(cfg.HADomains) != 2 {
+		t.Fatalf("unexpected HA config: %+v", cfg)
 	}
 }
 
@@ -54,6 +63,17 @@ func TestLoadSearchDirsAndEnvFallback(t *testing.T) {
 	t.Setenv("HOME", homeDir)
 	t.Setenv("JARVIS_API_KEY", "")
 	t.Setenv("LITELLM_API_KEY", "litellm-env-key")
+	t.Setenv("HASS_URL", "")
+	t.Setenv("HASS_TOKEN", "")
+
+	haEnvDir := filepath.Join(homeDir, ".config", "homeassistant")
+	if err := os.MkdirAll(haEnvDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	haEnv := "# comment\nexport HASS_URL=\"https://ha.envfile\"\nbadline\nHASS_TOKEN='tok-envfile'\n"
+	if err := os.WriteFile(filepath.Join(haEnvDir, "env"), []byte(haEnv), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	cfgPath := filepath.Join(dir, "config.json")
 	if err := os.WriteFile(cfgPath, []byte(`{"api_key":"file-key"}`), 0o600); err != nil {
@@ -64,9 +84,12 @@ func TestLoadSearchDirsAndEnvFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load failed: %v", err)
 	}
-	if cfg.APIKey != "litellm-env-key" {
-		t.Fatalf("APIKey = %q, want litellm-env-key", cfg.APIKey)
+	if cfg.APIKey != "litellm-env-key" || cfg.HAURL != "https://ha.envfile" || cfg.HAToken != "tok-envfile" {
+		t.Fatalf("unexpected envfile fallback: %+v", cfg)
 	}
+
+	t.Setenv("HASS_URL", "https://ha.env")
+	t.Setenv("HASS_TOKEN", "tok-env")
 
 	t.Setenv("JARVIS_API_KEY", "jarvis-env-key")
 	cfg, err = config.Load("", []string{t.TempDir()}, config.Config{
@@ -115,6 +138,11 @@ func TestLoadErrors(t *testing.T) {
 		t.Fatal("expected error reading directory as file")
 	}
 
+	t.Setenv("HOME", t.TempDir())
+	if _, err := config.Load("", []string{t.TempDir()}, config.Config{APIKey: "k"}); err != nil {
+		t.Fatalf("Load without homeassistant env failed: %v", err)
+	}
+	t.Setenv("HOME", "")
 	if _, err := config.Load("", []string{t.TempDir()}, config.Config{}); err == nil {
 		t.Fatal("expected validation error when no api_key is configured")
 	}

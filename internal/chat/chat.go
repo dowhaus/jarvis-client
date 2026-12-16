@@ -15,18 +15,22 @@ import (
 
 const maxToolRounds = 5
 
+// ToolHandler executes or dry-runs a model-requested tool call, returning a
+// human-readable summary for terminal display and a JSON string for the model.
+type ToolHandler func(ctx context.Context, call client.ToolCall) (display string, result string)
+
 // RunOneShot sends a single prompt and writes simulated actions and the reply to out.
-func RunOneShot(ctx context.Context, c client.Client, systemPrompt, prompt string, tools []client.ToolDefinition, out io.Writer, showThinking bool) error {
+func RunOneShot(ctx context.Context, c client.Client, systemPrompt, prompt string, tools []client.ToolDefinition, out io.Writer, showThinking bool, onTool ToolHandler) error {
 	messages := initialMessages(systemPrompt)
 	messages = append(messages, client.Message{Role: "user", Content: prompt})
 
-	_, err := completeTurn(ctx, c, messages, tools, "", out, showThinking)
+	_, err := completeTurn(ctx, c, messages, tools, "", out, showThinking, onTool)
 	return err
 }
 
 // RunREPL runs an interactive multi-turn chat loop reading lines from in and
 // writing simulated actions and responses to out. Commands /clear, /exit, and /quit are built in.
-func RunREPL(ctx context.Context, c client.Client, systemPrompt string, tools []client.ToolDefinition, in io.Reader, out io.Writer, showThinking bool) error {
+func RunREPL(ctx context.Context, c client.Client, systemPrompt string, tools []client.ToolDefinition, in io.Reader, out io.Writer, showThinking bool, onTool ToolHandler) error {
 	messages := initialMessages(systemPrompt)
 	scanner := bufio.NewScanner(in)
 
@@ -59,7 +63,7 @@ func RunREPL(ctx context.Context, c client.Client, systemPrompt string, tools []
 		next := make([]client.Message, len(messages)+1)
 		copy(next, messages)
 		next[len(messages)] = client.Message{Role: "user", Content: line}
-		updated, err := completeTurn(ctx, c, next, tools, "jarvis> ", out, showThinking)
+		updated, err := completeTurn(ctx, c, next, tools, "jarvis> ", out, showThinking, onTool)
 		if err != nil {
 			if _, writeErr := fmt.Fprintf(out, "error: %v\n", err); writeErr != nil {
 				return writeErr
@@ -76,7 +80,7 @@ func RunREPL(ctx context.Context, c client.Client, systemPrompt string, tools []
 	return err
 }
 
-func completeTurn(ctx context.Context, c client.Client, messages []client.Message, tools []client.ToolDefinition, prefix string, out io.Writer, showThinking bool) ([]client.Message, error) {
+func completeTurn(ctx context.Context, c client.Client, messages []client.Message, tools []client.ToolDefinition, prefix string, out io.Writer, showThinking bool, onTool ToolHandler) ([]client.Message, error) {
 	for range maxToolRounds {
 		reply, err := c.Chat(ctx, messages, tools...)
 		if err != nil {
@@ -95,7 +99,12 @@ func completeTurn(ctx context.Context, c client.Client, messages []client.Messag
 			ToolCalls: reply.ToolCalls,
 		})
 		for _, tc := range reply.ToolCalls {
-			action, result := ha.Simulate(tc)
+			var action, result string
+			if onTool != nil {
+				action, result = onTool(ctx, tc)
+			} else {
+				action, result = ha.Simulate(tc)
+			}
 			if _, err := fmt.Fprintln(out, action); err != nil {
 				return nil, err
 			}

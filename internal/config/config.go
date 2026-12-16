@@ -21,10 +21,13 @@ const (
 
 // Config holds runtime settings for jarvis-client.
 type Config struct {
-	BaseURL      string `json:"base_url"`
-	APIKey       string `json:"api_key"`
-	Model        string `json:"model"`
-	SystemPrompt string `json:"system_prompt"`
+	BaseURL      string   `json:"base_url"`
+	APIKey       string   `json:"api_key"`
+	Model        string   `json:"model"`
+	SystemPrompt string   `json:"system_prompt"`
+	HAURL        string   `json:"ha_url"`
+	HAToken      string   `json:"ha_token"`
+	HADomains    []string `json:"ha_domains"`
 }
 
 // Defaults returns a Config populated with default values.
@@ -60,6 +63,22 @@ func Load(explicitPath string, searchDirs []string, overrides Config) (Config, e
 		cfg.APIKey = envKey
 	}
 
+	if envURL := os.Getenv("HASS_URL"); envURL != "" {
+		cfg.HAURL = envURL
+	}
+	if envTok := os.Getenv("HASS_TOKEN"); envTok != "" {
+		cfg.HAToken = envTok
+	}
+	if cfg.HAURL == "" || cfg.HAToken == "" {
+		envFileURL, envFileTok := readHomeAssistantEnv()
+		if cfg.HAURL == "" && envFileURL != "" {
+			cfg.HAURL = envFileURL
+		}
+		if cfg.HAToken == "" && envFileTok != "" {
+			cfg.HAToken = envFileTok
+		}
+	}
+
 	cfg = cfg.merge(overrides)
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
@@ -78,6 +97,9 @@ func (c Config) Validate() error {
 	if strings.TrimSpace(c.Model) == "" {
 		return errors.New("config: model is required")
 	}
+	if (strings.TrimSpace(c.HAURL) == "") != (strings.TrimSpace(c.HAToken) == "") {
+		return errors.New("config: ha_url and ha_token must both be set when Home Assistant is enabled")
+	}
 	return nil
 }
 
@@ -93,6 +115,15 @@ func (c Config) merge(other Config) Config {
 	}
 	if strings.TrimSpace(other.SystemPrompt) != "" {
 		c.SystemPrompt = strings.TrimSpace(other.SystemPrompt)
+	}
+	if strings.TrimSpace(other.HAURL) != "" {
+		c.HAURL = strings.TrimSpace(other.HAURL)
+	}
+	if strings.TrimSpace(other.HAToken) != "" {
+		c.HAToken = strings.TrimSpace(other.HAToken)
+	}
+	if len(other.HADomains) > 0 {
+		c.HADomains = append([]string(nil), other.HADomains...)
 	}
 	return c
 }
@@ -134,4 +165,37 @@ func readFile(path string) (Config, error) {
 		return Config{}, fmt.Errorf("parse config %q: %w", path, err)
 	}
 	return cfg, nil
+}
+
+func readHomeAssistantEnv() (string, string) {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return "", ""
+	}
+	// #nosec G304 -- reads standard user homeassistant env file
+	data, err := os.ReadFile(filepath.Join(home, ".config", "homeassistant", "env"))
+	if err != nil {
+		return "", ""
+	}
+	var url, token string
+	for line := range strings.SplitSeq(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		line = strings.TrimPrefix(line, "export ")
+		k, v, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		k = strings.TrimSpace(k)
+		v = strings.Trim(strings.TrimSpace(v), `"'`)
+		switch k {
+		case "HASS_URL":
+			url = v
+		case "HASS_TOKEN":
+			token = v
+		}
+	}
+	return url, token
 }
