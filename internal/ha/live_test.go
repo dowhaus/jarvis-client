@@ -55,6 +55,8 @@ func TestFetchEntitiesAndFormatContext(t *testing.T) {
 						{"entity_id":"light.kitchen","state":"off","attributes":{"friendly_name":"Kitchen Lights"}},
 						{"entity_id":"light.dining","state":"off","attributes":{"friendly_name":"Dining Lights"}},
 						{"entity_id":"switch.porch","state":"on","attributes":{}},
+						{"entity_id":"weather.home","state":"cloudy","attributes":{"friendly_name":"Home Weather","temperature":55,"temperature_unit":"°F","humidity":72}},
+						{"entity_id":"climate.empty","state":"off","attributes":{"friendly_name":"Empty Climate"}},
 						{"entity_id":"sensor.cpu","state":"42","attributes":{"friendly_name":"CPU"}}
 					]`)),
 				}, nil
@@ -76,14 +78,20 @@ func TestFetchEntitiesAndFormatContext(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FetchEntities failed: %v", err)
 	}
-	if len(entities) != 3 {
-		t.Fatalf("got %d entities, want 3: %+v", len(entities), entities)
+	if len(entities) != 5 {
+		t.Fatalf("got %d entities, want 5: %+v", len(entities), entities)
 	}
-	if entities[0].EntityID != "light.dining" || entities[1].EntityID != "switch.porch" || entities[1].Name != "switch.porch" {
+	if entities[0].EntityID != "climate.empty" || entities[0].Attributes != nil {
+		t.Fatalf("unexpected first entity: %+v", entities[0])
+	}
+	if entities[1].EntityID != "light.dining" || entities[2].EntityID != "switch.porch" || entities[2].Name != "switch.porch" {
 		t.Fatalf("unexpected sorted entities: %+v", entities)
 	}
-	if entities[2].EntityID != "light.kitchen" || entities[2].Area != "Kitchen" {
-		t.Fatalf("unexpected third entity: %+v", entities[2])
+	if entities[3].EntityID != "weather.home" || entities[3].Attributes["temperature"] != float64(55) {
+		t.Fatalf("unexpected weather entity: %+v", entities[3])
+	}
+	if entities[4].EntityID != "light.kitchen" || entities[4].Area != "Kitchen" {
+		t.Fatalf("unexpected fifth entity: %+v", entities[4])
 	}
 
 	formatted := ha.FormatContext(entities, time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC))
@@ -92,6 +100,9 @@ func TestFetchEntitiesAndFormatContext(t *testing.T) {
 	}
 	if !strings.Contains(formatted, "- switch.porch (switch.porch): on") {
 		t.Fatalf("unexpected formatted context:\n%s", formatted)
+	}
+	if !strings.Contains(formatted, "- weather.home (Home Weather): cloudy (55°F)") {
+		t.Fatalf("unexpected weather in formatted context:\n%s", formatted)
 	}
 
 	emptyFormatted := ha.FormatContext(nil, time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC))
