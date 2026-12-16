@@ -285,3 +285,57 @@ func TestExecuteTool(t *testing.T) {
 		t.Fatalf("unexpected marshal error result: disp=%q res=%q", disp, res)
 	}
 }
+
+func TestProcessConversation(t *testing.T) {
+	t.Parallel()
+
+	var gotPayload string
+	c, _ := ha.New("https://ha.test", "tok", nil, ha.WithHTTPClient(stubDoer{
+		fn: func(req *http.Request) (*http.Response, error) {
+			b, _ := io.ReadAll(req.Body)
+			gotPayload = string(b)
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Body:       io.NopCloser(strings.NewReader(`{"conversation_id":"conv-2","response":{"speech":{"plain":{"speech":" It is sunny. "}}}}`)),
+			}, nil
+		},
+	}))
+
+	reply, convID, err := c.ProcessConversation(context.Background(), "conversation.jarvis", "conv-1", "weather?")
+	if err != nil || reply != "It is sunny." || convID != "conv-2" {
+		t.Fatalf("ProcessConversation failed: reply=%q convID=%q err=%v", reply, convID, err)
+	}
+	if !strings.Contains(gotPayload, `"agent_id":"conversation.jarvis"`) || !strings.Contains(gotPayload, `"conversation_id":"conv-1"`) {
+		t.Fatalf("unexpected payload: %s", gotPayload)
+	}
+
+	// Error cases: marshal, network, non-2xx, bad JSON
+	marshalErrC, _ := ha.New("https://ha.test", "tok", nil, ha.WithMarshaler(func(any) ([]byte, error) {
+		return nil, errors.New("marshal")
+	}))
+	if _, _, err := marshalErrC.ProcessConversation(context.Background(), "", "", "hi"); err == nil {
+		t.Fatal("expected marshal error")
+	}
+	netErrC, _ := ha.New("https://ha.test", "tok", nil, ha.WithHTTPClient(stubDoer{
+		fn: func(*http.Request) (*http.Response, error) { return nil, errors.New("net") },
+	}))
+	if _, _, err := netErrC.ProcessConversation(context.Background(), "", "", "hi"); err == nil {
+		t.Fatal("expected network error")
+	}
+	httpErrC, _ := ha.New("https://ha.test", "tok", nil, ha.WithHTTPClient(stubDoer{
+		fn: func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusInternalServerError, Body: io.NopCloser(strings.NewReader("fail"))}, nil
+		},
+	}))
+	if _, _, err := httpErrC.ProcessConversation(context.Background(), "", "", "hi"); err == nil {
+		t.Fatal("expected HTTP 500 error")
+	}
+	badJSONC, _ := ha.New("https://ha.test", "tok", nil, ha.WithHTTPClient(stubDoer{
+		fn: func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("not-json"))}, nil
+		},
+	}))
+	if _, _, err := badJSONC.ProcessConversation(context.Background(), "", "", "hi"); err == nil {
+		t.Fatal("expected JSON decode error")
+	}
+}

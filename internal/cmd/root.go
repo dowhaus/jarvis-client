@@ -24,6 +24,7 @@ func RootCmd(c *apprun.Cmd) func() error {
 	c.RegisterString("ha-url", "", "", "Home Assistant base URL (or set HASS_URL)")
 	c.RegisterString("ha-token", "", "", "Home Assistant long-lived access token (or set HASS_TOKEN)")
 	c.RegisterString("ha-domains", "", "", "comma-separated Home Assistant domains to expose (or * for all)")
+	c.RegisterString("ha-agent", "", "", "Home Assistant conversation agent ID (e.g. conversation.jarvis) to test HA Assist directly")
 	c.RegisterString("prompt", "p", "", "one-shot prompt (reads stdin if piped; otherwise starts REPL)")
 	c.RegisterBool("show-thinking", "", false, "print reasoning_content before the reply")
 	c.RegisterBool("no-tools", "", false, "disable Home Assistant tools")
@@ -55,12 +56,34 @@ func RootCmd(c *apprun.Cmd) func() error {
 			return err
 		}
 
+		ctx := c.Context()
+
+		if haAgent := strings.TrimSpace(c.GetString("ha-agent")); haAgent != "" {
+			haClient, err := ha.New(cfg.HAURL, cfg.HAToken, nil)
+			if err != nil {
+				return err
+			}
+			if _, err := fmt.Fprintf(c.Stderr(), "Home Assistant Assist connected (agent=%s)\n", haAgent); err != nil {
+				slog.Debug("write home assistant assist status", "err", err)
+			}
+			if prompt := strings.TrimSpace(c.GetString("prompt")); prompt != "" {
+				return chat.RunHAOneShot(ctx, haClient, haAgent, prompt, c.Stdout())
+			}
+			if c.HasPipedStdin() {
+				data, err := c.ReadStdinBytes()
+				if err != nil {
+					return err
+				}
+				return chat.RunHAOneShot(ctx, haClient, haAgent, strings.TrimSpace(string(data)), c.Stdout())
+			}
+			return chat.RunHAREPL(ctx, haClient, haAgent, c.Stdin(), c.Stdout())
+		}
+
 		apiClient, err := client.New(cfg.BaseURL, cfg.APIKey, cfg.Model)
 		if err != nil {
 			return err
 		}
 
-		ctx := c.Context()
 		systemPrompt := cfg.SystemPrompt
 		var tools []client.ToolDefinition
 		var onTool chat.ToolHandler
