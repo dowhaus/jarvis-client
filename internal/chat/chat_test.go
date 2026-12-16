@@ -187,6 +187,9 @@ func TestRunREPL(t *testing.T) {
 	if err := chat.RunREPL(context.Background(), c, "", nil, strings.NewReader("hi\n"), &failWriter{failAfter: 2}, false, nil); err == nil {
 		t.Fatal("expected write error on reply output")
 	}
+	if err := chat.RunREPL(context.Background(), c, "", nil, strings.NewReader("hi\n"), &failWriter{failAfter: 3}, false, nil); err == nil {
+		t.Fatal("expected write error on elapsed output")
+	}
 }
 
 type stubHAClient struct {
@@ -220,8 +223,11 @@ func TestRunHAOneShotAndREPL(t *testing.T) {
 	if err := chat.RunHAOneShot(context.Background(), hc, "conversation.jarvis", "hello", &out); err != nil {
 		t.Fatalf("RunHAOneShot failed: %v", err)
 	}
-	if strings.TrimSpace(out.String()) != "reply:hello" {
+	if !strings.Contains(out.String(), "reply:hello\n[") {
 		t.Fatalf("unexpected one-shot output: %q", out.String())
+	}
+	if err := chat.RunHAOneShot(context.Background(), hc, "conversation.jarvis", "hello", &failWriter{failAfter: 0}); err == nil {
+		t.Fatal("expected write error on RunHAOneShot reply")
 	}
 	if err := chat.RunHAOneShot(context.Background(), hc, "conversation.jarvis", "boom", &out); err == nil {
 		t.Fatal("expected RunHAOneShot error")
