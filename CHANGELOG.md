@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/dowhaus/jarvis-client/compare/v0.4.0...v0.5.0) (2026-12-16)
+
+
+### Features
+
+* **chat:** print elapsed request time after each response ([#11](https://github.com/dowhaus/jarvis-client/issues/11)) ([b236fee](https://github.com/dowhaus/jarvis-client/commit/b236fee8cec2d985fc7ed51f1df109f1e21f17fc))
+
 ## [0.4.0](https://github.com/dowhaus/jarvis-client/compare/v0.3.0...v0.4.0) (2026-12-16)
 
 
