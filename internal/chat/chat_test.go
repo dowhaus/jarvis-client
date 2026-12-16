@@ -229,11 +229,14 @@ func TestRunHAOneShotAndREPL(t *testing.T) {
 
 	out.Reset()
 	seenIDs = nil
-	in := strings.NewReader("first\nsecond\n/clear\nthird\n/quit\n")
+	in := strings.NewReader("first\nsecond\nboom\n/clear\nthird\n/quit\n")
 	if err := chat.RunHAREPL(context.Background(), hc, "conversation.jarvis", in, &out); err != nil {
 		t.Fatalf("RunHAREPL failed: %v", err)
 	}
-	if len(seenIDs) != 3 || seenIDs[0] != "" || seenIDs[1] != "c1" || seenIDs[2] != "" {
+	if len(seenIDs) != 4 || seenIDs[0] != "" || seenIDs[1] != "c1" || seenIDs[2] != "c1" || seenIDs[3] != "" {
 		t.Fatalf("unexpected conversation IDs across turns/clear: %v", seenIDs)
+	}
+	if !strings.Contains(out.String(), "error: ha boom") {
+		t.Fatalf("expected error output in REPL, got %q", out.String())
 	}
 }
