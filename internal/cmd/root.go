@@ -4,6 +4,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -76,7 +77,9 @@ func RootCmd(c *apprun.Cmd) func() error {
 					return err
 				}
 				update := c.GetBool("update")
-				_, _ = fmt.Fprintf(c.Stderr(), "Home Assistant connected: %d entities loaded (dry-run=%v)\n", len(entities), !update)
+				if _, err := fmt.Fprintf(c.Stderr(), "Home Assistant connected: %d entities loaded (dry-run=%v)\n", len(entities), !update); err != nil {
+					slog.Debug("write home assistant status", "err", err)
+				}
 
 				if systemPrompt != "" {
 					systemPrompt += "\n\n"

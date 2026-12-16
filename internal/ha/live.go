@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/dowhaus/jarvis-client/internal/client"
+	"github.com/dowhaus/sets"
 )
 
 // DefaultDomains lists the Home Assistant entity domains exposed to the model by default.
@@ -75,7 +76,7 @@ func WithMarshaler(fn func(any) ([]byte, error)) Option {
 type haClient struct {
 	baseURL    string
 	token      string
-	domains    map[string]struct{}
+	domains    sets.Set[string]
 	allowAll   bool
 	httpClient HTTPDoer
 	marshal    func(any) ([]byte, error)
@@ -101,7 +102,7 @@ func New(baseURL, token string, domains []string, opts ...Option) (Client, error
 		domains = DefaultDomains
 	}
 
-	domainSet := make(map[string]struct{}, len(domains))
+	domainSet := sets.Make[string](len(domains))
 	allowAll := false
 	for _, d := range domains {
 		norm := strings.ToLower(strings.TrimSpace(d))
@@ -111,7 +112,7 @@ func New(baseURL, token string, domains []string, opts ...Option) (Client, error
 		if norm == "*" || norm == "all" {
 			allowAll = true
 		}
-		domainSet[norm] = struct{}{}
+		domainSet.Add(norm)
 	}
 
 	c := &haClient{
@@ -148,10 +149,8 @@ func (c *haClient) FetchEntities(ctx context.Context) ([]Entity, error) {
 	entities := make([]Entity, 0, len(states))
 	for _, st := range states {
 		domain, _, _ := strings.Cut(st.EntityID, ".")
-		if !c.allowAll {
-			if _, ok := c.domains[domain]; !ok {
-				continue
-			}
+		if !c.allowAll && !c.domains.Contains(domain) {
+			continue
 		}
 		name := st.EntityID
 		if fn, ok := st.Attributes["friendly_name"].(string); ok && strings.TrimSpace(fn) != "" {
