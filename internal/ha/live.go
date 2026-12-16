@@ -29,6 +29,7 @@ var DefaultDomains = []string{
 	"media_player",
 	"scene",
 	"script",
+	"weather",
 }
 
 // HTTPDoer executes HTTP requests.
@@ -38,11 +39,12 @@ type HTTPDoer interface {
 
 // Entity represents a Home Assistant entity and its current state.
 type Entity struct {
-	EntityID string `json:"entity_id"`
-	Domain   string `json:"domain"`
-	Name     string `json:"name"`
-	State    string `json:"state"`
-	Area     string `json:"area,omitempty"`
+	EntityID   string         `json:"entity_id"`
+	Domain     string         `json:"domain"`
+	Name       string         `json:"name"`
+	State      string         `json:"state"`
+	Area       string         `json:"area,omitempty"`
+	Attributes map[string]any `json:"attributes,omitempty"`
 }
 
 // Client fetches Home Assistant state and handles Assist-style tool calls.
@@ -157,11 +159,12 @@ func (c *haClient) FetchEntities(ctx context.Context) ([]Entity, error) {
 			name = strings.TrimSpace(fn)
 		}
 		entities = append(entities, Entity{
-			EntityID: st.EntityID,
-			Domain:   domain,
-			Name:     name,
-			State:    st.State,
-			Area:     areas[st.EntityID],
+			EntityID:   st.EntityID,
+			Domain:     domain,
+			Name:       name,
+			State:      st.State,
+			Area:       areas[st.EntityID],
+			Attributes: pickAttributes(domain, st.Attributes),
 		})
 	}
 
@@ -212,13 +215,43 @@ func FormatContext(entities []Entity, now time.Time) string {
 	}
 	b.WriteString("Available entities:\n")
 	for _, e := range entities {
+		state := e.State
+		if temp, ok := e.Attributes["temperature"]; ok {
+			unit, _ := e.Attributes["temperature_unit"].(string)
+			state = fmt.Sprintf("%s (%v%s)", state, temp, unit)
+		}
 		if e.Area != "" {
-			fmt.Fprintf(&b, "- %s (%s, area: %s): %s\n", e.EntityID, e.Name, e.Area, e.State)
+			fmt.Fprintf(&b, "- %s (%s, area: %s): %s\n", e.EntityID, e.Name, e.Area, state)
 		} else {
-			fmt.Fprintf(&b, "- %s (%s): %s\n", e.EntityID, e.Name, e.State)
+			fmt.Fprintf(&b, "- %s (%s): %s\n", e.EntityID, e.Name, state)
 		}
 	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+func pickAttributes(domain string, attrs map[string]any) map[string]any {
+	if (domain != "weather" && domain != "climate") || len(attrs) == 0 {
+		return nil
+	}
+	keys := []string{
+		"temperature",
+		"temperature_unit",
+		"current_temperature",
+		"humidity",
+		"wind_speed",
+		"wind_speed_unit",
+		"hvac_action",
+	}
+	out := make(map[string]any)
+	for _, k := range keys {
+		if v, ok := attrs[k]; ok {
+			out[k] = v
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func (c *haClient) Tools() []client.ToolDefinition {
