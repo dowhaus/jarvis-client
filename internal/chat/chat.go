@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/dowhaus/jarvis-client/internal/client"
 	"github.com/dowhaus/jarvis-client/internal/ha"
@@ -21,21 +22,27 @@ type ToolHandler func(ctx context.Context, call client.ToolCall) (display string
 
 // RunOneShot sends a single prompt and writes simulated actions and the reply to out.
 func RunOneShot(ctx context.Context, c client.Client, systemPrompt, prompt string, tools []client.ToolDefinition, out io.Writer, showThinking bool, onTool ToolHandler) error {
+	start := time.Now()
 	messages := initialMessages(systemPrompt)
 	messages = append(messages, client.Message{Role: "user", Content: prompt})
 
-	_, err := completeTurn(ctx, c, messages, tools, "", out, showThinking, onTool)
-	return err
+	if _, err := completeTurn(ctx, c, messages, tools, "", out, showThinking, onTool); err != nil {
+		return err
+	}
+	return writeElapsed(out, start)
 }
 
 // RunHAOneShot sends a single prompt to Home Assistant's conversation API.
 func RunHAOneShot(ctx context.Context, hc ha.Client, agentID, prompt string, out io.Writer) error {
+	start := time.Now()
 	reply, _, err := hc.ProcessConversation(ctx, agentID, "", prompt)
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintln(out, reply)
-	return err
+	if _, err := fmt.Fprintln(out, reply); err != nil {
+		return err
+	}
+	return writeElapsed(out, start)
 }
 
 // RunHAREPL runs an interactive multi-turn chat loop against Home Assistant's
@@ -105,10 +112,15 @@ func runREPLLoop(in io.Reader, out io.Writer, onClear func(), onTurn func(line s
 			continue
 		}
 
+		start := time.Now()
 		if err := onTurn(line); err != nil {
 			if _, writeErr := fmt.Fprintf(out, "error: %v\n", err); writeErr != nil {
 				return writeErr
 			}
+			continue
+		}
+		if err := writeElapsed(out, start); err != nil {
+			return err
 		}
 	}
 
@@ -155,6 +167,11 @@ func completeTurn(ctx context.Context, c client.Client, messages []client.Messag
 		}
 	}
 	return nil, errors.New("exceeded maximum tool call rounds")
+}
+
+func writeElapsed(out io.Writer, start time.Time) error {
+	_, err := fmt.Fprintf(out, "[%.2fs]\n", time.Since(start).Seconds())
+	return err
 }
 
 func initialMessages(systemPrompt string) []client.Message {
