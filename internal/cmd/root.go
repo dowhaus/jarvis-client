@@ -17,7 +17,6 @@ import (
 
 // RootCmd registers CLI flags and returns the root command runner.
 func RootCmd(c *apprun.Cmd) func() error {
-	c.RegisterString("config", "c", "", "path to config.json")
 	c.RegisterString("url", "", "", "LiteLLM OpenAI-compatible base URL")
 	c.RegisterString("model", "m", "", "model name")
 	c.RegisterString("api-key", "", "", "LiteLLM API key")
