@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/dowhaus/jarvis-client/compare/v0.3.0...v0.4.0) (2026-12-16)
+
+
+### Features
+
+* add --ha-agent mode to test Home Assistant Assist directly ([#10](https://github.com/dowhaus/jarvis-client/issues/10)) ([c4e02c6](https://github.com/dowhaus/jarvis-client/commit/c4e02c65b438b2baa8f43fac8af202df2da78275))
+* **ha:** expose weather domain and weather/climate attributes ([#8](https://github.com/dowhaus/jarvis-client/issues/8)) ([3a401b8](https://github.com/dowhaus/jarvis-client/commit/3a401b8be26659f40f4aba6e30b5226a703604d3))
+
 ## [0.3.0](https://github.com/dowhaus/jarvis-client/compare/v0.2.0...v0.3.0) (2026-12-16)
 
 
