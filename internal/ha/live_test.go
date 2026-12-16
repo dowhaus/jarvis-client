@@ -64,7 +64,7 @@ func TestFetchEntitiesAndFormatContext(t *testing.T) {
 			if strings.HasSuffix(req.URL.Path, "/api/template") {
 				return &http.Response{
 					StatusCode: http.StatusOK,
-					Body:       io.NopCloser(strings.NewReader("light.kitchen\tKitchen\nswitch.porch\t\ninvalid-line\n")),
+					Body:       io.NopCloser(strings.NewReader("light.kitchen\tKitchen\nweather.home\tKitchen\nswitch.porch\t\ninvalid-line\n")),
 				}, nil
 			}
 			return &http.Response{StatusCode: http.StatusNotFound, Body: io.NopCloser(strings.NewReader(""))}, nil
@@ -87,7 +87,7 @@ func TestFetchEntitiesAndFormatContext(t *testing.T) {
 	if entities[1].EntityID != "light.dining" || entities[2].EntityID != "switch.porch" || entities[2].Name != "switch.porch" {
 		t.Fatalf("unexpected sorted entities: %+v", entities)
 	}
-	if entities[3].EntityID != "weather.home" || entities[3].Attributes["temperature"] != float64(55) {
+	if entities[3].EntityID != "weather.home" || entities[3].Area != "" || entities[3].Attributes["temperature"] != float64(55) {
 		t.Fatalf("unexpected weather entity: %+v", entities[3])
 	}
 	if entities[4].EntityID != "light.kitchen" || entities[4].Area != "Kitchen" {

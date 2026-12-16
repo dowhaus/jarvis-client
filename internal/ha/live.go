@@ -159,12 +159,16 @@ func (c *haClient) FetchEntities(ctx context.Context) ([]Entity, error) {
 		if fn, ok := st.Attributes["friendly_name"].(string); ok && strings.TrimSpace(fn) != "" {
 			name = strings.TrimSpace(fn)
 		}
+		area := areas[st.EntityID]
+		if domain == "weather" {
+			area = ""
+		}
 		entities = append(entities, Entity{
 			EntityID:   st.EntityID,
 			Domain:     domain,
 			Name:       name,
 			State:      st.State,
-			Area:       areas[st.EntityID],
+			Area:       area,
 			Attributes: pickAttributes(domain, st.Attributes),
 		})
 	}
