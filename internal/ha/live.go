@@ -52,6 +52,7 @@ type Client interface {
 	FetchEntities(ctx context.Context) ([]Entity, error)
 	Tools() []client.ToolDefinition
 	ExecuteTool(ctx context.Context, entities []Entity, call client.ToolCall, update bool) (display string, result string)
+	ProcessConversation(ctx context.Context, agentID, conversationID, text string) (reply string, newConversationID string, err error)
 }
 
 // Option configures a Home Assistant Client.
@@ -423,6 +424,43 @@ func (c *haClient) doRequest(ctx context.Context, method, path string, reqBody i
 		return nil, 0, fmt.Errorf("read ha response: %w", err)
 	}
 	return body, resp.StatusCode, nil
+}
+
+// ProcessConversation sends text to Home Assistant's /api/conversation/process
+// endpoint and returns the spoken reply and updated conversation ID.
+func (c *haClient) ProcessConversation(ctx context.Context, agentID, conversationID, text string) (string, string, error) {
+	payload := map[string]any{"text": text}
+	if strings.TrimSpace(agentID) != "" {
+		payload["agent_id"] = strings.TrimSpace(agentID)
+	}
+	if strings.TrimSpace(conversationID) != "" {
+		payload["conversation_id"] = strings.TrimSpace(conversationID)
+	}
+	raw, err := c.marshal(payload)
+	if err != nil {
+		return "", "", fmt.Errorf("marshal conversation request: %w", err)
+	}
+	body, status, err := c.doRequest(ctx, http.MethodPost, "/api/conversation/process", bytes.NewReader(raw))
+	if err != nil {
+		return "", "", fmt.Errorf("conversation request: %w", err)
+	}
+	if status < 200 || status >= 300 {
+		return "", "", fmt.Errorf("POST /api/conversation/process returned %d: %s", status, strings.TrimSpace(string(body)))
+	}
+	var resp struct {
+		ConversationID string `json:"conversation_id"`
+		Response       struct {
+			Speech struct {
+				Plain struct {
+					Speech string `json:"speech"`
+				} `json:"plain"`
+			} `json:"speech"`
+		} `json:"response"`
+	}
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return "", "", fmt.Errorf("decode conversation response: %w", err)
+	}
+	return strings.TrimSpace(resp.Response.Speech.Plain.Speech), resp.ConversationID, nil
 }
 
 func matchedEntityIDs(entities []Entity, args map[string]any) []string {

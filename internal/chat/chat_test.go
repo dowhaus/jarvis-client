@@ -188,3 +188,52 @@ func TestRunREPL(t *testing.T) {
 		t.Fatal("expected write error on reply output")
 	}
 }
+
+type stubHAClient struct {
+	fn func(ctx context.Context, agentID, convID, text string) (string, string, error)
+}
+
+func (s stubHAClient) FetchEntities(context.Context) ([]ha.Entity, error) { return nil, nil }
+func (s stubHAClient) Tools() []client.ToolDefinition                     { return nil }
+func (s stubHAClient) ExecuteTool(context.Context, []ha.Entity, client.ToolCall, bool) (string, string) {
+	return "", ""
+}
+func (s stubHAClient) ProcessConversation(ctx context.Context, agentID, convID, text string) (string, string, error) {
+	return s.fn(ctx, agentID, convID, text)
+}
+
+func TestRunHAOneShotAndREPL(t *testing.T) {
+	t.Parallel()
+
+	var seenIDs []string
+	hc := stubHAClient{
+		fn: func(_ context.Context, _ string, convID, text string) (string, string, error) {
+			seenIDs = append(seenIDs, convID)
+			if text == "boom" {
+				return "", "", errors.New("ha boom")
+			}
+			return "reply:" + text, "c1", nil
+		},
+	}
+
+	var out bytes.Buffer
+	if err := chat.RunHAOneShot(context.Background(), hc, "conversation.jarvis", "hello", &out); err != nil {
+		t.Fatalf("RunHAOneShot failed: %v", err)
+	}
+	if strings.TrimSpace(out.String()) != "reply:hello" {
+		t.Fatalf("unexpected one-shot output: %q", out.String())
+	}
+	if err := chat.RunHAOneShot(context.Background(), hc, "conversation.jarvis", "boom", &out); err == nil {
+		t.Fatal("expected RunHAOneShot error")
+	}
+
+	out.Reset()
+	seenIDs = nil
+	in := strings.NewReader("first\nsecond\n/clear\nthird\n/quit\n")
+	if err := chat.RunHAREPL(context.Background(), hc, "conversation.jarvis", in, &out); err != nil {
+		t.Fatalf("RunHAREPL failed: %v", err)
+	}
+	if len(seenIDs) != 3 || seenIDs[0] != "" || seenIDs[1] != "c1" || seenIDs[2] != "" {
+		t.Fatalf("unexpected conversation IDs across turns/clear: %v", seenIDs)
+	}
+}

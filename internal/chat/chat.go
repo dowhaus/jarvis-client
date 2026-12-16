@@ -28,10 +28,55 @@ func RunOneShot(ctx context.Context, c client.Client, systemPrompt, prompt strin
 	return err
 }
 
+// RunHAOneShot sends a single prompt to Home Assistant's conversation API.
+func RunHAOneShot(ctx context.Context, hc ha.Client, agentID, prompt string, out io.Writer) error {
+	reply, _, err := hc.ProcessConversation(ctx, agentID, "", prompt)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, reply)
+	return err
+}
+
+// RunHAREPL runs an interactive multi-turn chat loop against Home Assistant's
+// conversation API, preserving conversation_id across turns until /clear.
+func RunHAREPL(ctx context.Context, hc ha.Client, agentID string, in io.Reader, out io.Writer) error {
+	var conversationID string
+	return runREPLLoop(in, out, func() {
+		conversationID = ""
+	}, func(line string) error {
+		reply, nextID, err := hc.ProcessConversation(ctx, agentID, conversationID, line)
+		if err != nil {
+			return err
+		}
+		if nextID != "" {
+			conversationID = nextID
+		}
+		_, err = fmt.Fprintf(out, "jarvis> %s\n", reply)
+		return err
+	})
+}
+
 // RunREPL runs an interactive multi-turn chat loop reading lines from in and
 // writing simulated actions and responses to out. Commands /clear, /exit, and /quit are built in.
 func RunREPL(ctx context.Context, c client.Client, systemPrompt string, tools []client.ToolDefinition, in io.Reader, out io.Writer, showThinking bool, onTool ToolHandler) error {
 	messages := initialMessages(systemPrompt)
+	return runREPLLoop(in, out, func() {
+		messages = initialMessages(systemPrompt)
+	}, func(line string) error {
+		next := make([]client.Message, len(messages)+1)
+		copy(next, messages)
+		next[len(messages)] = client.Message{Role: "user", Content: line}
+		updated, err := completeTurn(ctx, c, next, tools, "jarvis> ", out, showThinking, onTool)
+		if err != nil {
+			return err
+		}
+		messages = updated
+		return nil
+	})
+}
+
+func runREPLLoop(in io.Reader, out io.Writer, onClear func(), onTurn func(line string) error) error {
 	scanner := bufio.NewScanner(in)
 
 	if _, err := fmt.Fprintln(out, "Jarvis chat ready (/clear to reset, /quit to exit)"); err != nil {
@@ -53,24 +98,18 @@ func RunREPL(ctx context.Context, c client.Client, systemPrompt string, tools []
 		case "/exit", "/quit":
 			return nil
 		case "/clear":
-			messages = initialMessages(systemPrompt)
+			onClear()
 			if _, err := fmt.Fprintln(out, "Cleared conversation."); err != nil {
 				return err
 			}
 			continue
 		}
 
-		next := make([]client.Message, len(messages)+1)
-		copy(next, messages)
-		next[len(messages)] = client.Message{Role: "user", Content: line}
-		updated, err := completeTurn(ctx, c, next, tools, "jarvis> ", out, showThinking, onTool)
-		if err != nil {
+		if err := onTurn(line); err != nil {
 			if _, writeErr := fmt.Fprintf(out, "error: %v\n", err); writeErr != nil {
 				return writeErr
 			}
-			continue
 		}
-		messages = updated
 	}
 
 	if err := scanner.Err(); err != nil {

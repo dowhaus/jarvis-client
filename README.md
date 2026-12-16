@@ -44,6 +44,7 @@ Flags:
 - `--ha-url`: override `ha_url`
 - `--ha-token`: override `ha_token`
 - `--ha-domains`: comma-separated Home Assistant domains to expose (defaults to controllable domains; `*` for all)
+- `--ha-agent`: Home Assistant conversation agent ID (e.g. `conversation.jarvis`) to test HA Assist directly via `/api/conversation/process`
 - `--update`, `-u`: execute Home Assistant service calls instead of dry-run
 - `--prompt`, `-p`: one-shot prompt (also reads piped stdin; omits both for REPL)
 - `--show-thinking`: print `reasoning_content` when returned by the model
